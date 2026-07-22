@@ -49,6 +49,16 @@ describe("NamecheapClient.getHosts", () => {
     expect(records[0]).toMatchObject({ name: "@", type: "A", address: "8.8.8.8" });
   });
 
+  it("reads the LIVE api shape: lowercase <host> elements (docs say <Host>)", async () => {
+    // Regression for a production incident: the real API emits <host>, the docs
+    // show <Host>. Parsing only <Host> reads a populated zone as empty, which
+    // poisons modify_dns_records' read-modify-write into a zone wipe.
+    const { records, isUsingOurDns } = await clientWith(fixture("gethosts_live_lowercase.xml")).getHosts("example.app");
+    expect(isUsingOurDns).toBe(true);
+    expect(records).toHaveLength(3);
+    expect(records[1]).toMatchObject({ name: "app", type: "CNAME", address: "abc123.vercel-dns-016.com." });
+  });
+
   it("splits the domain into SLD/TLD params", async () => {
     const captured: CapturedRequest[] = [];
     await clientWith(fixture("gethosts_multi.xml"), captured).getHosts("example.co.uk");

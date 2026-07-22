@@ -344,7 +344,11 @@ export class NamecheapClient {
     const { sld, tld } = splitDomain(domain);
     const cr = await this.request("namecheap.domains.dns.getHosts", { SLD: sld, TLD: tld });
     const r = cr?.["DomainDNSGetHostsResult"] as XmlNode | undefined;
-    const records = toArray(r?.["Host"]).map((h): DnsRecord => ({
+    // The live API emits lowercase <host> elements; the docs show <Host>.
+    // Accept both — this asymmetry is real and load-bearing (a miss here reads
+    // as an empty zone and would poison read-modify-write edits).
+    const hosts = [...toArray(r?.["Host"]), ...toArray(r?.["host"])];
+    const records = hosts.map((h): DnsRecord => ({
       id: attr(h, "HostId"),
       name: attr(h, "Name") ?? "@",
       type: (attr(h, "Type") ?? "A") as DnsRecord["type"],
