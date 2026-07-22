@@ -1,0 +1,58 @@
+{
+  "name": "namecheap-mcp",
+  "version": "0.1.0",
+  "description": "Production-grade Model Context Protocol (MCP) server for the Namecheap API — agent-facing domain, DNS, transfer and account tools with guardrails against destructive DNS wipes.",
+  "type": "module",
+  "license": "MIT",
+  "author": "fledgeling-co",
+  "homepage": "https://github.com/fledgeling-co/namecheap-mcp#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fledgeling-co/namecheap-mcp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fledgeling-co/namecheap-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "namecheap",
+    "domains",
+    "dns",
+    "registrar",
+    "claude",
+    "llm",
+    "ai-tools"
+  ],
+  "bin": {
+    "namecheap-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc",
+    "prepare": "npm run build",
+    "start": "node dist/index.js",
+    "dev": "node --watch --experimental-strip-types src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "fast-xml-parser": "^5.2.5",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.10"
+  }
+}

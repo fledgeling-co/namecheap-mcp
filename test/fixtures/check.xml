@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApiResponse Status="OK" xmlns="http://api.namecheap.com/xml.response">
+  <Errors />
+  <Warnings />
+  <RequestedCommand>namecheap.domains.check</RequestedCommand>
+  <CommandResponse Type="namecheap.domains.check">
+    <DomainCheckResult Domain="example.com" Available="false" ErrorNo="0" Description="" IsPremiumName="false" PremiumRegistrationPrice="0" PremiumRenewalPrice="0" PremiumRestorePrice="0" PremiumTransferPrice="0" IcannFee="0" EapFee="0" />
+    <DomainCheckResult Domain="rare.io" Available="true" ErrorNo="0" Description="" IsPremiumName="true" PremiumRegistrationPrice="500.0000" PremiumRenewalPrice="500.0000" PremiumRestorePrice="0" PremiumTransferPrice="500.0000" IcannFee="0.18" EapFee="0" />
+  </CommandResponse>
+  <Server>PHX01APIEXT03</Server>
+  <GMTTimeDifference>--5:00</GMTTimeDifference>
+  <ExecutionTime>0.017</ExecutionTime>
+</ApiResponse>
