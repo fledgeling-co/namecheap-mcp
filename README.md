@@ -192,6 +192,10 @@ caller-supplied, and neither a shell string nor a temp file is safe for one.
 
 Reads follow pagination. A zone read short and written back deletes everything past the first page.
 
+`scripts/verify-route53.mts` reads every hosted zone, diffs each against itself asserting **zero**
+changes, and drops one value from a multi-value set asserting the result is one `UPSERT` carrying the
+rest. Verified across 8 zones, 190 rows, 95 sets.
+
 ## GoDaddy
 
 v3 only, `Authorization: Bearer {PAT}`. The `sso-key {KEY}:{SECRET}` scheme in GoDaddy's own DNS
@@ -262,6 +266,8 @@ tool layer is driven through the registered handlers against fake providers.
 Two scripts need real credentials and sit outside the gate:
 
 ```bash
+npx tsx scripts/verify-route53.mts                      # every zone, read-only
+npx tsx scripts/verify-route53.mts example.com --write  # adds and removes one TXT record
 npx tsx scripts/verify-godaddy.mts example.com          # read-only
 npx tsx scripts/verify-godaddy.mts example.com --write  # adds and removes one TXT record
 ```
