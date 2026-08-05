@@ -1,10 +1,12 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { refuseIfNotNamecheap } from "./routing.js";
 import { describeTransferStatus } from "../transfer-status.js";
 import { DESTRUCTIVE, guard, ok, READ_ONLY, requiresConfirmation, type ToolResult } from "./util.js";
 
-export function registerTransferTools(server: McpServer, client: NamecheapClient): void {
+export function registerTransferTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- transfer_domain --------------------------------------------------------
   server.registerTool(
     "transfer_domain",

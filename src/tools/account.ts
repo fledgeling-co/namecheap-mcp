@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { refuseIfNotNamecheap } from "./routing.js";
 import { guard, IDEMPOTENT_WRITE, ok, READ_ONLY, type ToolResult } from "./util.js";
 
-export function registerAccountTools(server: McpServer, client: NamecheapClient): void {
+export function registerAccountTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- get_account_balance ----------------------------------------------------
   server.registerTool(
     "get_account_balance",
@@ -111,6 +113,9 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient)
     },
     async ({ domain, enabled, forwardedToEmail }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "domain.privacy");
+        if (elsewhere) return elsewhere;
+
         const subs = await client.getWhoisguardList({ listType: "ALLOTTED" });
         const match = subs.find((s) => (s.domainName ?? "").toLowerCase() === domain.toLowerCase());
         if (!match?.id) {

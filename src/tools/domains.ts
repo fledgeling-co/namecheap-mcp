@@ -1,10 +1,12 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { refuseIfNotNamecheap } from "./routing.js";
 import { attr, toArray, type XmlNode } from "../xml.js";
 import { guard, ok, READ_ONLY, type ToolResult } from "./util.js";
 
-export function registerDomainTools(server: McpServer, client: NamecheapClient): void {
+export function registerDomainTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- check_domain_availability ---------------------------------------------
   server.registerTool(
     "check_domain_availability",
@@ -239,6 +241,9 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient):
     },
     async ({ domain }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "domain.info");
+        if (elsewhere) return elsewhere;
+
         const info = await client.getDomainInfo(domain);
         // Lock status lives in a separate command; fetch it too but don't fail
         // the whole call if only the lock lookup errors.

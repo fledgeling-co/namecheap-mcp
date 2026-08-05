@@ -7,24 +7,24 @@ unverified it says so. This project follows [semantic
 versioning](https://semver.org/). Until 1.0 the minor number carries breaking
 changes.
 
-## [Unreleased]
+## [0.2.0]
 
-Multi-provider groundwork. **Nothing is wired into the tool surface yet** — the
-sixteen tools still speak only to Namecheap and behave exactly as they did in
-0.1.0. What landed is the layer underneath.
+Three providers behind one tool surface: Namecheap, GoDaddy v3, AWS Route 53.
+A domain routes to whichever provider holds it.
 
 ### Added
 
 - **A provider seam.** `DnsProvider` plus a capability record, in
   `src/providers/types.ts`. A capability a provider genuinely lacks is data,
-  not an exception: the tool layer will check the set and return a sentence
-  naming where the thing can be done instead.
+  not an exception: the tool checks the set and returns a sentence naming the
+  provider, the gap, and where to do it instead.
 
 - **Route 53, through the `aws` CLI.** `execFile`, never a shell — a record
   value is caller-supplied and a shell string would make `; rm -rf ~` a legal
   one. The change batch goes in on stdin rather than a temp file, so nothing
   can swap it between write and execute. Pagination is followed; a zone read
-  short and written back deletes everything past the first page.
+  short and written back deletes everything past the first page. An absent
+  binary is reported at startup, not discovered as a routing miss.
 
 - **GoDaddy v3.** `Authorization: Bearer {PAT}`. The `sso-key {KEY}:{SECRET}`
   scheme in GoDaddy's DNS announcement belongs to v1; v3's OpenAPI declares
@@ -34,10 +34,37 @@ sixteen tools still speak only to Namecheap and behave exactly as they did in
   label, or `GODADDY_PAT` for one. Routing probes each account, because v3 has
   no list-domains endpoint to enumerate.
 
-- **A registry** that routes a domain to whichever provider holds it,
-  cheapest-first: Route 53 (one `list-hosted-zones`), Namecheap (one paginated
-  `getList`), GoDaddy last. A domain nobody claims **throws** rather than
-  defaulting — a default writes DNS somewhere the user did not mean, silently.
+- **`provider` on every domain tool**, to override routing. Required for a
+  domain that does not exist yet, which is the case routing cannot serve.
+
+- **Tool-layer tests**, the first in this repo. 15 of them, driving registered
+  handlers against fake providers.
+
+### Changed
+
+- **`sandbox` is gone from every output schema; `provider`, `account` and
+  `environment` replace it.** Breaking. `sandbox` is a Namecheap concept —
+  GoDaddy has four environments and Route 53 has none — and a caller that
+  cannot tell which provider answered cannot check the answer.
+
+- **DNS tools route.** `get_dns_records`, `modify_dns_records`,
+  `replace_all_dns_records`, `get_nameservers`, `set_nameservers` all resolve
+  the provider first. The read-modify-write that makes `modify_dns_records`
+  safe is unchanged and still shared: `applyOperations` in `src/dns.ts`.
+
+- **Record types are checked against the resolved provider.** The schema
+  accepts the union of all three, so a caller is never told "invalid enum" for
+  a type valid at their provider; the refusal names the provider and lists
+  what it does have.
+
+- **TTLs are clamped to the provider's range and the clamp is reported.** 60 is
+  legal on Namecheap and illegal on GoDaddy, and a caller who asked for a fast
+  cutover should know they did not get one.
+
+- **The six Namecheap-only tools refuse cleanly elsewhere.** Renew, reactivate,
+  registrar lock, privacy, email forwarding and `get_domain_info` check where
+  the domain lives first. A domain that resolves nowhere still proceeds — that
+  is the registration and transfer-in case.
 
 ### Fixed
 
@@ -49,8 +76,8 @@ sixteen tools still speak only to Namecheap and behave exactly as they did in
   The parse error is now dropped entirely — the position is useless without
   the input, and the input is the secret.
 
-  Found by review, not by the test that was meant to catch it: that test used
-  a truncated document, which does not echo.
+  Found by review, not by the test meant to catch it: that test used a
+  truncated document, which does not echo.
 
 ### The three providers do not agree, and this is what differs
 
@@ -68,7 +95,8 @@ Two of those have teeth:
 
 - **GoDaddy edits are not atomic.** v3 has no record update. An edit is a
   DELETE then a POST, and a POST that fails after its DELETE leaves the record
-  **absent, not stale**. Every write that does one says so in the result.
+  **absent, not stale**. Every write that does one says so in
+  `nonAtomicWarning`.
 
 - **Route 53's unit is a record set.** Three A records at `www` are three rows
   here and one set there. Deleting one of three by emitting a `DELETE` takes
@@ -81,7 +109,10 @@ Two of those have teeth:
 
 Read-only, against the configured AWS account: 8 hosted zones; `diolog.app`
 9 rows to 6 sets and `diolog.dev` 41 rows to 11 sets, both round-tripping to
-**zero** changes; a 4-value NS set expanding and regrouping intact.
+**zero** changes; a 4-value NS set expanding and regrouping intact. Then
+end-to-end through the registered tools: `get_dns_records` and
+`get_nameservers` on `diolog.app`, the `set_nameservers` refusal, and an
+unresolvable domain.
 
 GoDaddy is **unverified against a live account** — no PAT has been supplied, so
 the client is exercised only against fixtures built from the published v3
@@ -89,17 +120,16 @@ OpenAPI. The 403 case in particular is uncharacterised: the quickstart says it
 can mean the account is ineligible for the API and does not say what
 eligibility is.
 
-### Not done
+### Still not done
 
-- The tool layer is untouched. No tool routes, none takes a `provider`
-  argument, and every output schema still reports `sandbox`, which is a
-  Namecheap concept with no meaning for the other two.
-- No tool-layer tests exist. The only seam is `fetch` injection into
-  `NamecheapClient`.
-- `tsconfig.json` still excludes `test`, so `npm run typecheck` does not check
-  the suite.
+- `tsconfig.json` excludes `test`, so `npm run typecheck` does not check the
+  suite.
+- `register_domain` and `transfer_domain` take a `provider` but the GoDaddy
+  registration path is unimplemented; both are Namecheap-only in practice.
+- No live GoDaddy verification script.
 
 ## [0.1.0]
+
 
 Initial release. Sixteen tools against Namecheap's XML API: domains, DNS,
 transfers, email forwarding, privacy and account balance.

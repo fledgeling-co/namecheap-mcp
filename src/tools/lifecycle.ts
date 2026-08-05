@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { refuseIfNotNamecheap } from "./routing.js";
 import { DESTRUCTIVE, guard, IDEMPOTENT_WRITE, ok, requiresConfirmation, type ToolResult } from "./util.js";
 
 const contactSchema = z.object({
@@ -17,7 +19,7 @@ const contactSchema = z.object({
   organizationName: z.string().optional(),
 });
 
-export function registerLifecycleTools(server: McpServer, client: NamecheapClient): void {
+export function registerLifecycleTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- register_domain --------------------------------------------------------
   server.registerTool(
     "register_domain",
@@ -124,6 +126,9 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
     },
     async ({ domain, years, promotionCode, confirm }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "domain.renew");
+        if (elsewhere) return elsewhere;
+
         if (!confirm) {
           return requiresConfirmation(
             `Would renew ${domain} for ${years} year(s) in ${client.sandbox ? "SANDBOX" : "PRODUCTION"}, charging your balance.`,
@@ -172,6 +177,9 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
     },
     async ({ domain, promotionCode, confirm }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "domain.reactivate");
+        if (elsewhere) return elsewhere;
+
         if (!confirm) {
           return requiresConfirmation(
             `Would reactivate expired domain ${domain} in ${client.sandbox ? "SANDBOX" : "PRODUCTION"}, charging your balance.`,
@@ -211,6 +219,9 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
     },
     async ({ domain, locked }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "domain.lock");
+        if (elsewhere) return elsewhere;
+
         const res = await client.setRegistrarLock(domain, locked ? "LOCK" : "UNLOCK");
         return ok(
           res.success

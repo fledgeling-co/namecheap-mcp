@@ -1,7 +1,7 @@
 {
   "name": "namecheap-mcp",
-  "version": "0.1.0",
-  "description": "Production-grade Model Context Protocol (MCP) server for the Namecheap API — agent-facing domain, DNS, transfer and account tools with guardrails against destructive DNS wipes.",
+  "version": "0.2.0",
+  "description": "Production-grade Model Context Protocol (MCP) server for Namecheap, GoDaddy v3 and AWS Route 53 — one agent-facing domain/DNS tool surface, routed by which provider holds the domain, with guardrails against destructive zone wipes.",
   "type": "module",
   "license": "MIT",
   "author": "fledgeling-co",
@@ -22,7 +22,10 @@
     "registrar",
     "claude",
     "llm",
-    "ai-tools"
+    "ai-tools",
+    "godaddy",
+    "route53",
+    "aws"
   ],
   "bin": {
     "namecheap-mcp": "dist/index.js"

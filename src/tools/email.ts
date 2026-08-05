@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
+import type { ProviderRegistry } from "../providers/registry.js";
+import { refuseIfNotNamecheap } from "./routing.js";
 import { guard, ok, READ_ONLY, requiresConfirmation, type ToolResult } from "./util.js";
 
-export function registerEmailTools(server: McpServer, client: NamecheapClient): void {
+export function registerEmailTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- get_email_forwarding ---------------------------------------------------
   server.registerTool(
     "get_email_forwarding",
@@ -22,6 +24,9 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient): 
     },
     async ({ domain }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "email.forwarding");
+        if (elsewhere) return elsewhere;
+
         const { forwards } = await client.getEmailForwarding(domain);
         return ok(
           `${forwards.length} forwarding rule(s) for ${domain}:\n${
@@ -62,6 +67,9 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient): 
     },
     async ({ domain, forwards, remove, mode, confirm }): Promise<ToolResult> =>
       guard(async () => {
+        const elsewhere = await refuseIfNotNamecheap(registry, domain, "email.forwarding");
+        if (elsewhere) return elsewhere;
+
         let desired: Array<{ mailbox: string; forwardTo: string }>;
         if (mode === "replace_all") {
           if (!confirm) {
