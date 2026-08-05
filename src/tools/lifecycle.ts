@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
-import { refuseIfNotNamecheap } from "./routing.js";
+import { namecheapProvenance, provenance, refuseIfNotNamecheap } from "./routing.js";
 import { DESTRUCTIVE, guard, IDEMPOTENT_WRITE, ok, requiresConfirmation, type ToolResult } from "./util.js";
 
 const contactSchema = z.object({
@@ -55,7 +55,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
         confirm: z.boolean().default(false).describe("Must be true to actually place the paid order."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         registered: z.boolean(),
         domain: z.string().optional(),
         chargedAmount: z.string().optional(),
@@ -89,7 +89,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
             ? `Registered ${res.domain} (order ${res.orderId ?? "?"}, charged ${res.chargedAmount ?? "?"}).`
             : `Registration for ${input.domain} did not complete (Registered=${res.registered}).`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             registered,
             ...(res.domain ? { domain: res.domain } : {}),
             ...(res.chargedAmount ? { chargedAmount: res.chargedAmount } : {}),
@@ -115,7 +115,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
         confirm: z.boolean().default(false).describe("Must be true to place the paid renewal."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         renewed: z.boolean(),
         domain: z.string().optional(),
         chargedAmount: z.string().optional(),
@@ -141,7 +141,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
             ? `Renewed ${res.domainName} — new expiry ${res.expiredDate ?? "?"} (charged ${res.chargedAmount ?? "?"}).`
             : `Renewal for ${domain} did not complete (Renew=${res.renewed}).`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             renewed,
             ...(res.domainName ? { domain: res.domainName } : {}),
             ...(res.chargedAmount ? { chargedAmount: res.chargedAmount } : {}),
@@ -167,7 +167,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
         confirm: z.boolean().default(false).describe("Must be true to place the paid reactivation."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         reactivated: z.boolean(),
         domain: z.string().optional(),
         chargedAmount: z.string().optional(),
@@ -192,7 +192,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
             ? `Reactivated ${res.domain} (order ${res.orderId ?? "?"}, charged ${res.chargedAmount ?? "?"}).`
             : `Reactivation for ${domain} did not complete (IsSuccess=${res.success}).`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             reactivated,
             ...(res.domain ? { domain: res.domain } : {}),
             ...(res.chargedAmount ? { chargedAmount: res.chargedAmount } : {}),
@@ -214,7 +214,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
         domain: z.string().min(3),
         locked: z.boolean().describe("true = LOCK (protect), false = UNLOCK (allow transfer out)."),
       },
-      outputSchema: { sandbox: z.boolean(), domain: z.string(), locked: z.boolean(), success: z.boolean() },
+      outputSchema: { ...provenance, domain: z.string(), locked: z.boolean(), success: z.boolean() },
       annotations: IDEMPOTENT_WRITE,
     },
     async ({ domain, locked }): Promise<ToolResult> =>
@@ -227,7 +227,7 @@ export function registerLifecycleTools(server: McpServer, client: NamecheapClien
           res.success
             ? `${domain} is now ${locked ? "LOCKED" : "UNLOCKED"}.`
             : `Failed to ${locked ? "lock" : "unlock"} ${domain}.`,
-          { sandbox: client.sandbox, domain, locked, success: res.success },
+          { ...namecheapProvenance(client), domain, locked, success: res.success },
         );
       }),
   );

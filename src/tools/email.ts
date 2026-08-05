@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
-import { refuseIfNotNamecheap } from "./routing.js";
+import { namecheapProvenance, provenance, refuseIfNotNamecheap } from "./routing.js";
 import { guard, ok, READ_ONLY, requiresConfirmation, type ToolResult } from "./util.js";
 
 export function registerEmailTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
@@ -16,7 +16,7 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient, r
         "domain uses Namecheap DNS. Read-only.",
       inputSchema: { domain: z.string().min(3) },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         domain: z.string(),
         forwards: z.array(z.object({ mailbox: z.string(), forwardTo: z.string() })),
       },
@@ -32,7 +32,7 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient, r
           `${forwards.length} forwarding rule(s) for ${domain}:\n${
             forwards.map((f) => `${f.mailbox}@${domain} -> ${f.forwardTo}`).join("\n") || "(none)"
           }`,
-          { sandbox: client.sandbox, domain, forwards },
+          { ...namecheapProvenance(client), domain, forwards },
         );
       }),
   );
@@ -58,7 +58,7 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient, r
         confirm: z.boolean().default(false).describe("Required true for mode=replace_all."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         domain: z.string(),
         success: z.boolean(),
         forwards: z.array(z.object({ mailbox: z.string(), forwardTo: z.string() })),
@@ -88,7 +88,7 @@ export function registerEmailTools(server: McpServer, client: NamecheapClient, r
         const res = await client.setEmailForwarding(domain, desired);
         return ok(
           res.success ? `Email forwarding for ${domain} now has ${desired.length} rule(s).` : `Failed to update email forwarding for ${domain}.`,
-          { sandbox: client.sandbox, domain, success: res.success, forwards: desired },
+          { ...namecheapProvenance(client), domain, success: res.success, forwards: desired },
         );
       }),
   );

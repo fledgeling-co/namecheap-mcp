@@ -135,3 +135,20 @@ export async function refuseIfNotNamecheap(
   if (res.provider.id === "namecheap") return undefined;
   return refuseIfUnsupported(res, capability, domain);
 }
+
+/**
+ * Provenance for a tool that only Namecheap can serve.
+ *
+ * These tools refuse elsewhere, so the provider is always `namecheap`; it is
+ * reported anyway because every other tool reports it and a caller should not
+ * have to know which ones are special. `environment` carries what `sandbox`
+ * used to say, as a word rather than a boolean, since GoDaddy has four
+ * environments and Route 53 has none.
+ */
+export function namecheapProvenance(client: { sandbox: boolean }): {
+  provider: "namecheap";
+  account: string;
+  environment: string;
+} {
+  return { provider: "namecheap", account: "default", environment: client.sandbox ? "sandbox" : "production" };
+}

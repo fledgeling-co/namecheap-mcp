@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
 import { PROVIDER_IDS } from "../providers/types.js";
-import { providerSchema, refuseIfNotNamecheap } from "./routing.js";
+import { namecheapProvenance, provenance, providerSchema, refuseIfNotNamecheap } from "./routing.js";
 import { attr, toArray, type XmlNode } from "../xml.js";
 import { fail, guard, ok, READ_ONLY, type ToolResult } from "./util.js";
 
@@ -110,7 +110,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
         promotionCode: z.string().optional().describe("Optional Namecheap promotion/coupon code."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         action: z.string(),
         pricing: z.array(
           z.object({
@@ -153,7 +153,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
             return `${p.tld}: ${first.yourPrice ?? first.price ?? "?"} ${first.currency ?? ""}/yr (${action})`;
           })
           .join("\n");
-        return ok(summary || "No pricing returned.", { sandbox: client.sandbox, action, pricing });
+        return ok(summary || "No pricing returned.", { ...namecheapProvenance(client), action, pricing });
       }),
   );
 
@@ -180,7 +180,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
           .describe("Sort order."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         paging: z.object({
           totalItems: z.number().optional(),
           currentPage: z.number().optional(),
@@ -205,7 +205,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
       guard(async () => {
         const { domains, paging } = await client.getDomainList({ listType, searchTerm, page, pageSize, sortBy });
         const structured = {
-          sandbox: client.sandbox,
+          ...namecheapProvenance(client),
           paging,
           domains: domains.map((d) => ({
             name: d.name,
@@ -241,7 +241,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
         domain: z.string().min(3).describe("The domain to inspect, e.g. example.com"),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         domain: z.string(),
         status: z.string().optional(),
         isPremium: z.boolean(),
@@ -270,7 +270,7 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
           locked = undefined;
         }
         const structured = {
-          sandbox: client.sandbox,
+          ...namecheapProvenance(client),
           domain: info.domainName,
           ...(info.status ? { status: info.status } : {}),
           isPremium: info.isPremium,

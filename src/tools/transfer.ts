@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
-import { refuseIfNotNamecheap } from "./routing.js";
+import { namecheapProvenance, provenance, refuseIfNotNamecheap } from "./routing.js";
 import { describeTransferStatus } from "../transfer-status.js";
 import { DESTRUCTIVE, guard, ok, READ_ONLY, requiresConfirmation, type ToolResult } from "./util.js";
 
@@ -26,7 +26,7 @@ export function registerTransferTools(server: McpServer, client: NamecheapClient
         confirm: z.boolean().default(false).describe("Must be true to place the paid transfer order."),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         domain: z.string().optional(),
         transferStarted: z.boolean(),
         transferId: z.string().optional(),
@@ -53,7 +53,7 @@ export function registerTransferTools(server: McpServer, client: NamecheapClient
             ? `Transfer of ${res.domainName} started (TransferID ${res.transferId ?? "?"}, status: ${meaning.description}).`
             : `Transfer of ${domain} was not accepted (Transfer=${res.transfer}, status: ${meaning.description}).`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             ...(res.domainName ? { domain: res.domainName } : {}),
             transferStarted: started,
             ...(res.transferId ? { transferId: res.transferId } : {}),
@@ -77,7 +77,7 @@ export function registerTransferTools(server: McpServer, client: NamecheapClient
         "(pending / action_required / completed / canceled). Read-only.",
       inputSchema: { transferId: z.string().describe("The TransferID from transfer_domain.") },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         transferId: z.string(),
         statusId: z.string().optional(),
         rawStatus: z.string().optional(),
@@ -93,7 +93,7 @@ export function registerTransferTools(server: McpServer, client: NamecheapClient
         return ok(
           `Transfer ${res.transferId}: ${meaning.description} [${meaning.phase}]${res.status ? ` (raw: ${res.status})` : ""}`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             transferId: res.transferId,
             ...(res.statusId ? { statusId: res.statusId } : {}),
             ...(res.status ? { rawStatus: res.status } : {}),

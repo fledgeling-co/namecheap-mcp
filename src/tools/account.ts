@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
-import { refuseIfNotNamecheap } from "./routing.js";
+import { namecheapProvenance, provenance, refuseIfNotNamecheap } from "./routing.js";
 import { guard, IDEMPOTENT_WRITE, ok, READ_ONLY, type ToolResult } from "./util.js";
 
 export function registerAccountTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
@@ -17,7 +17,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
         "usual cause of 'order creation failed'. Read-only.",
       inputSchema: {},
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         currency: z.string().optional(),
         availableBalance: z.string().optional(),
         accountBalance: z.string().optional(),
@@ -34,7 +34,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
           `Available: ${b.availableBalance ?? "?"} ${b.currency ?? ""} | Account: ${b.accountBalance ?? "?"} | ` +
             `Needed for auto-renew (90d): ${b.fundsRequiredForAutoRenew ?? "?"}`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             ...(b.currency ? { currency: b.currency } : {}),
             ...(b.availableBalance ? { availableBalance: b.availableBalance } : {}),
             ...(b.accountBalance ? { accountBalance: b.accountBalance } : {}),
@@ -60,7 +60,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
         pageSize: z.number().int().min(10).max(100).default(20),
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        ...provenance,
         subscriptions: z.array(
           z.object({
             id: z.string().optional(),
@@ -82,7 +82,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
             "(none)"
           }`,
           {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             subscriptions: subs.map((s) => ({
               ...(s.id ? { id: s.id } : {}),
               ...(s.domainName ? { domainName: s.domainName } : {}),
@@ -108,7 +108,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
         enabled: z.boolean().describe("true = enable privacy, false = disable."),
         forwardedToEmail: z.string().email().optional().describe("Required when enabling: relay address for WHOIS contact mail."),
       },
-      outputSchema: { sandbox: z.boolean(), domain: z.string(), enabled: z.boolean(), success: z.boolean() },
+      outputSchema: { ...provenance, domain: z.string(), enabled: z.boolean(), success: z.boolean() },
       annotations: IDEMPOTENT_WRITE,
     },
     async ({ domain, enabled, forwardedToEmail }): Promise<ToolResult> =>
@@ -137,7 +137,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
           }
           const res = await client.enableWhoisguard(match.id, forwardedToEmail);
           return ok(res.success ? `Privacy ENABLED for ${domain}.` : `Failed to enable privacy for ${domain}.`, {
-            sandbox: client.sandbox,
+            ...namecheapProvenance(client),
             domain,
             enabled: true,
             success: res.success,
@@ -145,7 +145,7 @@ export function registerAccountTools(server: McpServer, client: NamecheapClient,
         }
         const res = await client.disableWhoisguard(match.id);
         return ok(res.success ? `Privacy DISABLED for ${domain}.` : `Failed to disable privacy for ${domain}.`, {
-          sandbox: client.sandbox,
+          ...namecheapProvenance(client),
           domain,
           enabled: false,
           success: res.success,
