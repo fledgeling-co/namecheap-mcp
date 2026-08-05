@@ -53,9 +53,12 @@ A domain routes to whichever provider holds it.
   `tsconfig.test.json` extends it with `noEmit` and a wider include instead.
   `typecheck:build` keeps the old narrow check.
 
-- **`scripts/verify-godaddy.mts`**, outside the gate. Probes each account,
-  reads the zone, writes it back unchanged expecting zero applied, and with
-  `--write` adds and removes one `_ncmcp-verify` TXT record.
+- **`scripts/verify-godaddy.mts`** and **`scripts/verify-route53.mts`**, both
+  outside the gate. The GoDaddy one probes each account, reads the zone, writes
+  it back unchanged expecting zero applied. The Route 53 one reads every hosted
+  zone, diffs it against itself asserting **zero** changes, and drops one value
+  from a multi-value set asserting the result is one UPSERT with the rest.
+  Both take `--write` to add and remove one `_ncmcp-verify` TXT record.
 
 ### Changed
 
@@ -132,10 +135,13 @@ Two of those have teeth:
 
 ### Verified against real infrastructure
 
-Read-only, against the configured AWS account: 8 hosted zones; `diolog.app`
-9 rows to 6 sets and `diolog.dev` 41 rows to 11 sets, both round-tripping to
-**zero** changes; a 4-value NS set expanding and regrouping intact. Then
-end-to-end through the registered tools: `get_dns_records` and
+Read-only, against the configured AWS account. `scripts/verify-route53.mts`
+over all **8 hosted zones** — 6 to 76 rows each, 190 rows and 95 sets in total
+— every one round-tripping to **zero** changes. Dropping one value from a
+two-value MX set produces exactly one `UPSERT` carrying the survivor, which is
+the destructive case the rrset model exists to prevent.
+
+Then end-to-end through the registered tool handlers: `get_dns_records` and
 `get_nameservers` on `diolog.app`, the `set_nameservers` refusal, and an
 unresolvable domain.
 
