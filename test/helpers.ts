@@ -36,7 +36,7 @@ export function stubFetch(
   opts: { status?: number; captured?: CapturedRequest[] } = {},
 ): typeof fetch {
   const status = opts.status ?? 200;
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+  return (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     const raw = typeof init?.body === "string" ? init.body : "";
     opts.captured?.push({ url, body: new URLSearchParams(raw) });

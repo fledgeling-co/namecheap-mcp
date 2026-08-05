@@ -40,6 +40,15 @@ A domain routes to whichever provider holds it.
 - **Tool-layer tests**, the first in this repo. 15 of them, driving registered
   handlers against fake providers.
 
+- **`npm run typecheck` now checks the test suite.** `tsconfig.json` has
+  `rootDir: "src"`, so including `test` there would break the emit layout;
+  `tsconfig.test.json` extends it with `noEmit` and a wider include instead.
+  `typecheck:build` keeps the old narrow check.
+
+- **`scripts/verify-godaddy.mts`**, outside the gate. Probes each account,
+  reads the zone, writes it back unchanged expecting zero applied, and with
+  `--write` adds and removes one `_ncmcp-verify` TXT record.
+
 ### Changed
 
 - **`sandbox` is gone from every output schema; `provider`, `account` and
@@ -114,19 +123,26 @@ end-to-end through the registered tools: `get_dns_records` and
 `get_nameservers` on `diolog.app`, the `set_nameservers` refusal, and an
 unresolvable domain.
 
-GoDaddy is **unverified against a live account** — no PAT has been supplied, so
-the client is exercised only against fixtures built from the published v3
-OpenAPI. The 403 case in particular is uncharacterised: the quickstart says it
-can mean the account is ineligible for the API and does not say what
-eligibility is.
+GoDaddy reaches the service but is **unverified against a real account**. With
+a deliberately wrong PAT, `scripts/verify-godaddy.mts` gets a genuine 401 from
+`api.godaddy.com`, so the URL, the Bearer header and the error path are real.
+Everything past authentication — reading a zone, the recordId round trip, the
+delete-then-create edit — is exercised only against fixtures shaped from the
+published v3 OpenAPI.
+
+The 403 case stays uncharacterised: the quickstart says it can mean the account
+is ineligible for the API and does not say what eligibility is.
 
 ### Still not done
 
-- `tsconfig.json` excludes `test`, so `npm run typecheck` does not check the
-  suite.
-- `register_domain` and `transfer_domain` take a `provider` but the GoDaddy
-  registration path is unimplemented; both are Namecheap-only in practice.
-- No live GoDaddy verification script.
+- **Registration and transfer are Namecheap-only, and take no `provider`.**
+  GoDaddy v3 has `POST /registrations` and `/registration-quotes`, but using
+  them means modelling contacts, consent records and agreement acceptance, and
+  every test run spends real money. Not attempted rather than half-built.
+- **GoDaddy past authentication is unproven.** See above: the 401 is real, the
+  rest is fixtures. Run `scripts/verify-godaddy.mts <domain>` with a working
+  PAT to close that. Note a 401 arrives with an empty body, so there is nothing
+  to quote back — only the status.
 
 ## [0.1.0]
 
