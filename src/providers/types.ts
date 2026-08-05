@@ -99,6 +99,15 @@ export interface WriteReport {
   readonly nonAtomicWarning?: string;
 }
 
+/** One availability answer. Premium pricing is provider-shaped and stays a string. */
+export interface Availability {
+  readonly domain: string;
+  readonly available: boolean;
+  readonly premium?: boolean;
+  readonly price?: string;
+  readonly currency?: string;
+}
+
 export interface ResolvedAccount {
   readonly provider: ProviderId;
   /** Which set of credentials answered. `default` for single-account providers. */
@@ -140,6 +149,16 @@ export interface DnsProvider {
 
   readNameservers?(domain: string, account?: string): Promise<string[]>;
   writeNameservers?(domain: string, nameservers: readonly string[], account?: string): Promise<void>;
+
+  /**
+   * Is this domain registrable?
+   *
+   * Optional on the interface because Route 53 has no answer at all — it hosts
+   * DNS and does not sell domains. Present only where `domain.availability` is
+   * in `supports`, and the two must agree: a capability claimed without the
+   * method behind it is a lie the tool layer cannot detect.
+   */
+  checkAvailability?(domains: readonly string[], account?: string): Promise<Availability[]>;
 }
 
 export class UnsupportedCapabilityError extends Error {

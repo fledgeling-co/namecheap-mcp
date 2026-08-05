@@ -14,6 +14,7 @@
 import type { NamecheapClient } from "../../client.js";
 import { DEFAULT_TTL } from "../../dns.js";
 import type {
+  Availability,
   Capability,
   DnsProvider,
   ProviderCapabilities,
@@ -134,6 +135,27 @@ export class NamecheapProvider implements DnsProvider {
       })),
     );
     return { applied: next.length, failed: [] };
+  }
+
+  /**
+   * Availability, one call for the whole batch.
+   *
+   * `namecheap.domains.check` takes a comma-separated list, so unlike GoDaddy
+   * this is a single request however many domains are asked about.
+   *
+   * Premium registration price is the one carried across. Namecheap returns
+   * four separate premium prices (registration, renewal, transfer, restore)
+   * and the seam has room for one; the tool still has the full shape from
+   * `get_domain_pricing`.
+   */
+  async checkAvailability(domains: readonly string[]): Promise<Availability[]> {
+    const res = await this.client.checkDomains([...domains]);
+    return res.map((r) => ({
+      domain: r.domain,
+      available: r.available,
+      premium: r.isPremium,
+      ...(r.premiumRegistrationPrice === undefined ? {} : { price: r.premiumRegistrationPrice }),
+    }));
   }
 
   async readNameservers(domain: string): Promise<string[]> {

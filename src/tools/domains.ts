@@ -2,9 +2,10 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { NamecheapClient } from "../client.js";
 import type { ProviderRegistry } from "../providers/registry.js";
-import { refuseIfNotNamecheap } from "./routing.js";
+import { PROVIDER_IDS } from "../providers/types.js";
+import { providerSchema, refuseIfNotNamecheap } from "./routing.js";
 import { attr, toArray, type XmlNode } from "../xml.js";
-import { guard, ok, READ_ONLY, type ToolResult } from "./util.js";
+import { fail, guard, ok, READ_ONLY, type ToolResult } from "./util.js";
 
 export function registerDomainTools(server: McpServer, client: NamecheapClient, registry: ProviderRegistry): void {
   // --- check_domain_availability ---------------------------------------------
@@ -13,61 +14,76 @@ export function registerDomainTools(server: McpServer, client: NamecheapClient, 
     {
       title: "Check domain availability",
       description:
-        "Check whether one or more domains are available to register, in a single batch call. Returns availability " +
-        "plus premium-domain pricing (registration/renewal/transfer) and any ICANN/EAP fees for premium names. " +
-        "Pass fully-qualified domains including the TLD, e.g. [\"example.com\", \"example.io\"]. Read-only.",
+        "Check whether one or more domains are available to register. Read-only.\n\n" +
+        "Availability is a question about the registry, not about your account, so this does NOT route by who holds " +
+        "the domain — it asks the first configured provider that can answer, or the one you name in `provider`. " +
+        "Route 53 cannot answer at all: it hosts DNS and does not sell domains.\n\n" +
+        "Namecheap answers a whole batch in one call and returns four separate premium prices. GoDaddy's v3 " +
+        "check-availability takes one domain per request, so a batch of ten is ten requests against its quota, and " +
+        "its availability endpoint keeps a higher account threshold than the DNS API.",
       inputSchema: {
         domains: z
           .array(z.string().min(3).describe("A domain including its TLD, e.g. example.com"))
           .min(1)
           .max(50)
-          .describe("1-50 domains to check in one batch (one API credit total)."),
+          .describe("1-50 domains to check."),
+        provider: providerSchema,
       },
       outputSchema: {
-        sandbox: z.boolean(),
+        provider: z.enum(PROVIDER_IDS),
         results: z.array(
           z.object({
             domain: z.string(),
             available: z.boolean(),
-            isPremium: z.boolean(),
-            premiumRegistrationPrice: z.string().optional(),
-            premiumRenewalPrice: z.string().optional(),
-            premiumTransferPrice: z.string().optional(),
-            icannFee: z.string().optional(),
-            eapFee: z.string().optional(),
-            note: z.string().optional(),
+            premium: z.boolean().optional(),
+            price: z.string().optional(),
+            currency: z.string().optional(),
           }),
         ),
       },
       annotations: READ_ONLY,
     },
-    async ({ domains }): Promise<ToolResult> =>
+    async ({ domains, provider }): Promise<ToolResult> =>
       guard(async () => {
-        const results = await client.checkDomains(domains);
-        const structured = {
-          sandbox: client.sandbox,
+        // Pick by capability rather than by domain. The registry routes on
+        // ownership, and an unregistered domain is owned by nobody — which is
+        // the entire point of asking.
+        const chosen =
+          provider === undefined
+            ? registry.providers.find((p) => p.capabilities.supports.has("domain.availability"))
+            : registry.byId(provider);
+
+        if (chosen === undefined) {
+          return fail(
+            `No configured provider can check availability. Configured: ` +
+              `${registry.providers.map((p) => p.id).join(", ") || "(none)"}.`,
+          );
+        }
+        if (!chosen.capabilities.supports.has("domain.availability") || chosen.checkAvailability === undefined) {
+          return fail(
+            `${chosen.id} cannot check availability. Route 53 hosts DNS and does not sell domains; ` +
+              `use Namecheap or GoDaddy, or name one with \`provider\`.`,
+          );
+        }
+
+        const results = await chosen.checkAvailability(domains);
+        const summary = results
+          .map(
+            (r) =>
+              `${r.domain}: ${r.available ? "AVAILABLE" : "taken"}` +
+              (r.premium === true ? ` (PREMIUM${r.price === undefined ? "" : ` — ${r.price}`})` : ""),
+          )
+          .join("\n");
+        return ok(summary || "No results returned.", {
+          provider: chosen.id,
           results: results.map((r) => ({
             domain: r.domain,
             available: r.available,
-            isPremium: r.isPremium,
-            ...(r.premiumRegistrationPrice ? { premiumRegistrationPrice: r.premiumRegistrationPrice } : {}),
-            ...(r.premiumRenewalPrice ? { premiumRenewalPrice: r.premiumRenewalPrice } : {}),
-            ...(r.premiumTransferPrice ? { premiumTransferPrice: r.premiumTransferPrice } : {}),
-            ...(r.icannFee && r.icannFee !== "0" ? { icannFee: r.icannFee } : {}),
-            ...(r.eapFee && r.eapFee !== "0" ? { eapFee: r.eapFee } : {}),
-            ...(r.description ? { note: r.description } : {}),
+            ...(r.premium === undefined ? {} : { premium: r.premium }),
+            ...(r.price === undefined ? {} : { price: r.price }),
+            ...(r.currency === undefined ? {} : { currency: r.currency }),
           })),
-        };
-        const summary = results
-          .map((r) => {
-            const tag = r.available ? "AVAILABLE" : "taken";
-            const prem = r.isPremium
-              ? ` (PREMIUM — register ${r.premiumRegistrationPrice ?? "?"}, renew ${r.premiumRenewalPrice ?? "?"})`
-              : "";
-            return `${r.domain}: ${tag}${prem}`;
-          })
-          .join("\n");
-        return ok(summary || "No results returned.", structured);
+        });
       }),
   );
 

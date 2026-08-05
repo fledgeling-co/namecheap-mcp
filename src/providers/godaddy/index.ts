@@ -24,6 +24,7 @@
 
 import {
   clampTtl,
+  type Availability,
   type Capability,
   type DnsProvider,
   type ProviderCapabilities,
@@ -39,7 +40,11 @@ const SUPPORTS: ReadonlySet<Capability> = new Set<Capability>([
   "nameservers.write",
   "domain.info",
   "domain.availability",
-  "domain.register",
+  // NOT "domain.register". v3 has POST /registrations, but using it means
+  // modelling contacts, consent records and agreement acceptance, and every
+  // test spends real money. Claiming a capability with no method behind it is
+  // a lie the tool layer cannot detect, so the claim is withdrawn until the
+  // method exists.
 ]);
 
 /** From the v3 spec: TTL 600–86400, and a type set that has ALIAS/SOA but none of Namecheap's pseudo-types. */
@@ -284,6 +289,40 @@ export class GodaddyProvider implements DnsProvider {
       failed,
       ...(all.length > 0 ? { nonAtomicWarning: all.join(" ") } : {}),
     };
+  }
+
+  /**
+   * Availability, one call per batch.
+   *
+   * `GET /check-availability` takes a single `domain` per the v3 spec, so a
+   * batch is N requests. Kept sequential: the announcement puts the rate limit
+   * at 60 requests a second and the monthly quota at 20,000, and a burst is
+   * the shape that trips the first while a loop wastes the second.
+   *
+   * A domain that errors is reported as unavailable ONLY if GoDaddy said so.
+   * Anything else propagates, because "we could not check" and "you cannot
+   * have it" are different answers and collapsing them would have a caller
+   * abandon a domain that is free.
+   */
+  async checkAvailability(domains: readonly string[], account?: string): Promise<Availability[]> {
+    const acct = this.#account(account);
+    const out: Availability[] = [];
+    for (const d of domains) {
+      const raw = (await this.#call(acct, "GET", `/check-availability?domain=${encodeURIComponent(d)}`)) as
+        | { domain?: string; available?: boolean; price?: number; currency?: string; premium?: boolean }
+        | undefined;
+      out.push({
+        domain: raw?.domain ?? d,
+        available: raw?.available === true,
+        ...(raw?.premium === undefined ? {} : { premium: raw.premium }),
+        // The spec returns price as a number in micro-units of the currency;
+        // it is passed through as text because the three providers disagree
+        // about scale and this is not the place to guess.
+        ...(raw?.price === undefined ? {} : { price: String(raw.price) }),
+        ...(raw?.currency === undefined ? {} : { currency: raw.currency }),
+      });
+    }
+    return out;
   }
 
   async writeNameservers(domain: string, nameservers: readonly string[], account?: string): Promise<void> {

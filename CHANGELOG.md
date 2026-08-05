@@ -37,8 +37,16 @@ A domain routes to whichever provider holds it.
 - **`provider` on every domain tool**, to override routing. Required for a
   domain that does not exist yet, which is the case routing cannot serve.
 
-- **Tool-layer tests**, the first in this repo. 15 of them, driving registered
-  handlers against fake providers.
+- **`check_domain_availability` routes by capability, not ownership.** An
+  unregistered domain is owned by nobody, which is the whole point of asking,
+  so routing on ownership would refuse every useful query. It picks the first
+  configured provider that can answer, or the one named in `provider`. Route 53
+  refuses by name: it hosts DNS and does not sell domains.
+
+- **Tool-layer tests**, the first in this repo. 23 of them, driving registered
+  handlers against fake providers — routing, overrides, capability refusals,
+  per-provider type enforcement, and a guard that a provider claiming
+  `domain.availability` actually implements it.
 
 - **`npm run typecheck` now checks the test suite.** `tsconfig.json` has
   `rootDir: "src"`, so including `test` there would break the emit layout;
@@ -76,6 +84,14 @@ A domain routes to whichever provider holds it.
   is the registration and transfer-in case.
 
 ### Fixed
+
+- **GoDaddy claimed two capabilities it did not implement.**
+  `GODADDY_CAPABILITIES` listed `domain.availability` and `domain.register`
+  while the provider had neither method. A capability claimed with nothing
+  behind it is a lie the tool layer cannot detect — it checks `supports` and
+  proceeds. `checkAvailability` is now implemented for both GoDaddy and
+  Namecheap; `domain.register` is withdrawn from the claim, with the reason in
+  the source.
 
 - **The GoDaddy config error could print the token.** `JSON.parse` reports a
   bare position for a truncated document, but echoes a slice of the input for
