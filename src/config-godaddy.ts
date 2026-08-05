@@ -45,11 +45,15 @@ export function loadGodaddyAccounts(env: NodeJS.ProcessEnv = process.env): Godad
   let parsed: unknown;
   try {
     parsed = JSON.parse(many);
-  } catch (cause) {
+  } catch {
+    // The parse error is deliberately NOT included. V8 echoes a slice of the
+    // input for some malformed shapes — `JSON.parse('{"pat": gd_pat_secret}')`
+    // reports: Unexpected token 'g', "{"pat": gd_pat_sup"... — which puts the
+    // token in the message, and this message goes to stderr on startup.
     throw new NamecheapConfigError(
       "GODADDY_ACCOUNTS is not valid JSON. Expected " +
         '{"label":{"pat":"...","environment":"godaddy"}}. ' +
-        `(parse error: ${cause instanceof Error ? cause.message : String(cause)})`,
+        "The parse error is withheld because it can quote the raw value, which is a token.",
     );
   }
 

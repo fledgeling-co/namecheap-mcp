@@ -67,6 +67,17 @@ describe("errors name the label and never the token", () => {
     expect(e.message).toContain("not valid JSON");
   });
 
+  it("on invalid JSON that V8 quotes back", () => {
+    // The case the first test missed. A truncated document produces a
+    // position-only error, but an unquoted value makes V8 echo a slice of the
+    // input: `Unexpected token 'g', "{"pat": gd_pat_sup"... is not valid JSON`.
+    // Including the parse error at all put the token in a startup log line.
+    const e = noSecret(() => loadGodaddyAccounts({ GODADDY_ACCOUNTS: `{"work": {"pat": ${SECRET}}}` }));
+    expect(e.message).toContain("not valid JSON");
+    expect(e.message).not.toContain("Unexpected token");
+    expect(e.message).not.toContain(SECRET.slice(0, 8));
+  });
+
   it("on an array instead of an object", () => {
     const e = noSecret(() => loadGodaddyAccounts({ GODADDY_ACCOUNTS: `[{"pat":"${SECRET}"}]` }));
     expect(e.message).toContain("keyed by account label");
